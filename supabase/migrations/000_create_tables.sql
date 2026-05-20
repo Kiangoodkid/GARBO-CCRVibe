@@ -102,11 +102,12 @@ CREATE TABLE IF NOT EXISTS public.announcements (
 
 CREATE INDEX IF NOT EXISTS idx_announcements_active ON public.announcements(is_active);
 
--- ── Seed: example Sitios for Barangay Banilad ────────────────────────────────
+-- ── Seed: canonical Sitios for Barangay Banilad ───────────────────────────────
 INSERT INTO public.sitios (name, description) VALUES
-  ('Sitio Mahiga',   'Northern zone near the river'),
-  ('Sitio Bukid',    'Agricultural area, eastern side'),
-  ('Sitio Pahina',   'Central residential cluster'),
-  ('Sitio Tubod',    'Near the main water source'),
-  ('Sitio Cambinocot','Southern residential area')
+  ('Upper Tayong',      'Northern barangay stretch'),
+  ('Icy',               'Residential community near the river'),
+  ('Ibahan',            'Western neighbourhood cluster'),
+  ('Mahiga',            'Village zone near the market'),
+  ('Tayong Relocation', 'Relocated households community'),
+  ('Banilad',           'Barangay center and primary service area')
 ON CONFLICT (name) DO NOTHING;

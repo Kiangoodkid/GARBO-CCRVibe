@@ -1,193 +1,227 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { createSupabaseServerClientReadOnly } from "../../../../supabase/server";
-import {
-  getDashboardKPIs,
-  getWeeklyTrend,
-  getTodayRoutes,
-  getRecentActivity,
-} from "@/services/dashboard.service";
-import { DashboardGrid } from "@/components/organisms/DashboardGrid";
-import { WeeklyTrendChart, WeeklyTrendChartSkeleton } from "@/components/organisms/WeeklyTrendChart";
-import { TodayRoutesTable } from "@/components/organisms/TodayRoutesTable";
-import { RecentActivityFeed } from "@/components/organisms/RecentActivityFeed";
-import { Button } from "@/components/atoms/Button";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getDashboardKPIs, getTodayRoutes } from "@/services/dashboard.service";
+import { StatusPill } from "@/components/atoms/StatusPill";
 import { formatDateWithDay, todayISO } from "@/lib/utils/date";
+import type { Database } from "@/types/database.types";
+import type { OperationStatus } from "@/types/app.types";
 
 export const metadata: Metadata = { title: "Home" };
-
-// Revalidate every 60s — keeps data fresh without a full SSR hit every request
 export const revalidate = 60;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Home Page — Server Component
-// All data fetching runs in parallel via Promise.all, targeting < 2s (SRS §3.7).
-// ─────────────────────────────────────────────────────────────────────────────
 export default async function HomePage() {
   const supabase = await createSupabaseServerClientReadOnly();
 
-  const [kpis, trend, todayRoutes, activity, { data: { user } }] =
-    await Promise.all([
-      getDashboardKPIs(supabase),
-      getWeeklyTrend(supabase),
-      getTodayRoutes(supabase),
-      getRecentActivity(supabase, 8),
-      supabase.auth.getUser(),
-    ]);
+  const [kpis, todayRoutes, { data: { user } }] = await Promise.all([
+    getDashboardKPIs(supabase as unknown as SupabaseClient<Database>),
+    getTodayRoutes(supabase as unknown as SupabaseClient<Database>),
+    supabase.auth.getUser(),
+  ]);
 
   const adminName = user?.email?.split("@")[0]?.split(".")?.[0] ?? "Admin";
-  const greeting  = getGreeting();
+  const greeting = getGreeting();
   const dateLabel = formatDateWithDay(todayISO());
+
+  const totalRoutes =
+    kpis.pendingRoutes + kpis.completedToday + kpis.delayedToday + kpis.missedToday;
+
+  const statusCounts = todayRoutes.reduce(
+    (acc, route) => {
+      acc[route.status] += 1;
+      return acc;
+    },
+    {
+      Pending: 0,
+      Completed: 0,
+      Delayed: 0,
+      Missed: 0,
+    } as Record<OperationStatus, number>
+  );
 
   return (
     <div className="animate-fade-in max-w-[1360px]">
+      {/* Row 1 — Welcome Header + Global Search */}
+      <div className="space-y-4 mb-8">
+        <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[var(--color-primary)]">
+            Admin homepage
+          </p>
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold text-[var(--color-text-primary)]">
+              {greeting} <span className="text-[var(--color-primary)] capitalize">{adminName}</span>
+            </h1>
+            <p className="max-w-2xl text-sm text-[var(--color-text-muted)]">
+              {dateLabel} · {totalRoutes} routes scheduled today · {kpis.openIncidents} open incidents.
+            </p>
+          </div>
+        </div>
+      </div>
 
-      {/* ── Page header ─────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-        <div className="page-header mb-0">
-          <h2 className="page-header__title">
-            {greeting}{" "}
-            <span className="text-[var(--color-primary)] capitalize">{adminName}</span>
-          </h2>
-          <p className="page-header__subtitle mt-1">
-            {dateLabel} ·{" "}
-            {kpis.pendingRoutes > 0
-              ? `${kpis.pendingRoutes} route${kpis.pendingRoutes !== 1 ? "s" : ""} still pending`
-              : "All routes accounted for today 🎉"}
+      {/* Row 2 — Four-column KPI box grid */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-8">
+        <div className="card p-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
+            Today&apos;s Routes
+          </span>
+          <p className="mt-4 text-3xl font-semibold text-[var(--color-text-primary)]">
+            {totalRoutes}
+          </p>
+          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+            Total routes today · {kpis.sitiosDeployed} active sitios deployed
           </p>
         </div>
 
-        {/* Quick-action buttons */}
-        <div className="flex items-center gap-2 shrink-0">
-          <Link href="/announcements/new">
-            <Button variant="outline" size="sm">
-              + Announcement
-            </Button>
-          </Link>
-          <Link href="/schedule">
-            <Button variant="primary" size="sm">
-              View Schedule
-            </Button>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── Missed-routes alert banner ───────────────────────────────── */}
-      {kpis.missedToday > 0 && (
-        <div className="alert-bar alert-bar--danger mb-6 animate-fade-in" role="alert">
-          <span className="text-base leading-none" aria-hidden="true">⚠</span>
-          <span className="text-sm">
-            <strong>
-              {kpis.missedToday} route{kpis.missedToday !== 1 ? "s" : ""} missed today.
-            </strong>{" "}
-            <Link href="/alerts" className="underline underline-offset-2 font-medium">
-              View alerts →
-            </Link>
+        <div className="card p-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
+            Completion Rate
           </span>
+          <p className="mt-4 text-3xl font-semibold text-[var(--color-text-primary)]">
+            {kpis.completionRate}%
+          </p>
+          <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-[var(--color-bg-table-stripe)]">
+            <div
+              className="h-full rounded-full bg-[var(--color-primary)] transition-all duration-300"
+              style={{ width: `${kpis.completionRate}%` }}
+            />
+          </div>
+          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+            Progress across today&apos;s active collection routes.
+          </p>
         </div>
-      )}
 
-      {/* ── KPI Grid ─────────────────────────────────────────────────── */}
-      <section aria-labelledby="kpi-heading" className="mb-8">
-        <h3
-          id="kpi-heading"
-          className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-3"
-        >
-          Today&apos;s Overview
-        </h3>
-        <DashboardGrid kpis={kpis} />
+        <div className="card p-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
+            Open Incidents
+          </span>
+          <p className="mt-4 text-3xl font-semibold text-[var(--color-text-primary)]">
+            {kpis.openIncidents}
+          </p>
+          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+            Active alerts from the last 7 days.
+          </p>
+        </div>
+
+        <div className="card p-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
+            Organic Waste
+          </span>
+          <p className="mt-4 text-3xl font-semibold text-[var(--color-text-primary)]">
+            {kpis.totalWasteKg.toLocaleString(undefined, { maximumFractionDigits: 0 })} kg
+          </p>
+          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+            Month-to-date collection volume.
+          </p>
+        </div>
       </section>
 
-      {/* ── Chart + Activity row ─────────────────────────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
-
-        {/* 7-day completion trend — spans 2 of 3 columns */}
-        <section
-          className="xl:col-span-2 card p-5"
-          aria-labelledby="trend-heading"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3
-              id="trend-heading"
-              className="text-sm font-semibold text-[var(--color-text-primary)]"
-              style={{ fontFamily: "var(--font-heading)" }}
-            >
-              7-Day Completion Trend
-            </h3>
-            <span className="text-xs text-[var(--color-text-muted)]">Completion rate %</span>
-          </div>
-          <Suspense fallback={<WeeklyTrendChartSkeleton />}>
-            <WeeklyTrendChart data={trend} />
-          </Suspense>
-        </section>
-
-        {/* Recent activity */}
-        <section
-          className="card p-5 flex flex-col overflow-hidden"
-          aria-labelledby="activity-heading"
-        >
-          <div className="flex items-center justify-between mb-4 shrink-0">
-            <h3
-              id="activity-heading"
-              className="text-sm font-semibold text-[var(--color-text-primary)]"
-              style={{ fontFamily: "var(--font-heading)" }}
-            >
-              Recent Activity
-            </h3>
-            <Link
-              href="/logbook"
-              className="text-xs text-[var(--color-primary)] hover:underline font-medium"
-            >
-              View all
-            </Link>
-          </div>
-          <RecentActivityFeed activities={activity} />
-        </section>
-      </div>
-
-      {/* ── Today's Routes Table ─────────────────────────────────────── */}
-      <section aria-labelledby="routes-heading">
-        <div className="flex items-center justify-between mb-3">
-          <h3
-            id="routes-heading"
-            className="text-sm font-semibold text-[var(--color-text-primary)]"
-            style={{ fontFamily: "var(--font-heading)" }}
-          >
-            Today&apos;s Collection Routes
-          </h3>
-          <div className="flex items-center gap-4">
-            {/* Status legend */}
-            <div className="hidden sm:flex items-center gap-3 text-[10px] text-[var(--color-text-muted)]">
-              {(["Completed", "Delayed", "Missed"] as const).map((s) => (
-                <span key={s} className="flex items-center gap-1">
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ background: `var(--status-${s.toLowerCase()})` }}
-                  />
-                  {s}
-                </span>
-              ))}
+      {/* Row 3 — Split grid (65% / 35%) */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.65fr_1fr]">
+        <section className="card p-5" aria-labelledby="sitio-progress-heading">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2
+                id="sitio-progress-heading"
+                className="text-lg font-semibold text-[var(--color-text-primary)]"
+                style={{ fontFamily: "var(--font-heading)" }}
+              >
+                Today&apos;s Live Sitio Progress
+              </h2>
+              <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+                Active sitios and live collection status for today.
+              </p>
             </div>
+            <div className="grid grid-cols-2 gap-2 text-xs text-[var(--color-text-muted)]">
+              <div className="rounded-full border border-[var(--color-border)] px-3 py-2">
+                <span className="block text-[var(--color-text-primary)] font-semibold">
+                  {statusCounts.Completed}
+                </span>
+                Completed
+              </div>
+              <div className="rounded-full border border-[var(--color-border)] px-3 py-2">
+                <span className="block text-[var(--color-text-primary)] font-semibold">
+                  {statusCounts.Pending}
+                </span>
+                Pending
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 overflow-x-auto rounded-xl border border-[var(--color-border)]">
+            <table className="min-w-full text-sm">
+              <thead className="bg-[var(--color-bg-table-stripe)]">
+                <tr>
+                  <th className="px-4 py-3 text-left font-semibold text-[var(--color-text-secondary)]">
+                    Sitio
+                  </th>
+                  <th className="px-4 py-3 text-left font-semibold text-[var(--color-text-secondary)]">
+                    Route
+                  </th>
+                  <th className="px-4 py-3 text-left font-semibold text-[var(--color-text-secondary)]">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {todayRoutes.map((route) => (
+                  <tr key={route.operationId} className="border-t border-[var(--color-border)]">
+                    <td className="px-4 py-3 font-medium text-[var(--color-text-primary)]">
+                      {route.sitioName}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--color-text-secondary)]">
+                      {route.routeName}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill status={route.status} size="sm" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card p-5" aria-labelledby="quick-actions-heading">
+          <div className="mb-5">
+            <h2
+              id="quick-actions-heading"
+              className="text-lg font-semibold text-[var(--color-text-primary)]"
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              Quick Actions Matrix
+            </h2>
+            <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+              Fast access to the most important admin actions.
+            </p>
+          </div>
+
+          <div className="grid gap-3">
+            <Link
+              href="/alerts"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-text-on-primary)] transition hover:bg-[var(--color-primary-dark)] hover:text-[var(--color-text-on-primary)]"
+            >
+              + Log Incident
+            </Link>
+            <Link
+              href="/announcements/new"
+              className="inline-flex h-12 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-sm font-semibold text-[var(--color-text-primary)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
+            >
+              + Post Notice
+            </Link>
             <Link
               href="/schedule"
-              className="text-xs text-[var(--color-primary)] hover:underline font-medium"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm font-semibold text-[var(--color-text-primary)] border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition"
             >
-              Full schedule →
+              View Full Schedule
             </Link>
           </div>
-        </div>
-
-        <TodayRoutesTable routes={todayRoutes} />
-      </section>
-
+        </section>
+      </div>
     </div>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Greeting helper
-// ─────────────────────────────────────────────────────────────────────────────
 function getGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return "Good morning,";

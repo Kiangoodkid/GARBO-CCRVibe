@@ -172,6 +172,15 @@ export async function deleteSchedule(
   return { error: null };
 }
 
+const DEFAULT_SITIOS: Pick<SitioRow, "name">[] = [
+  { name: "Upper Tayong" },
+  { name: "Icy" },
+  { name: "Ibahan" },
+  { name: "Mahiga" },
+  { name: "Tayong Relocation" },
+  { name: "Banilad" },
+];
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Sitios — list (for dropdowns)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -185,7 +194,19 @@ export async function getSitios(supabase: DB): Promise<SitioRow[]> {
     console.error("[getSitios]", error);
     return [];
   }
-  return data ?? [];
+
+  const sitios = data ?? [];
+  if (sitios.length > 0) {
+    return sitios;
+  }
+
+  // If the DB is empty or unavailable, return the canonical sitio list for admin dropdowns.
+  return DEFAULT_SITIOS.map((sitio, index) => ({
+    id: `fallback-${index + 1}`,
+    name: sitio.name,
+    description: "",
+    created_at: new Date().toISOString(),
+  }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

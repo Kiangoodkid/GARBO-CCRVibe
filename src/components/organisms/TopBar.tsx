@@ -82,11 +82,11 @@ export function TopBar({ className }: TopBarProps) {
           />
           <input
             type="search"
-            placeholder="Search..."
+            placeholder="Search routes, incidents, sitios..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className={cn(
-              "h-9 w-52 pl-9 pr-4 text-sm rounded-md",
+              "h-10 w-72 pl-10 pr-4 text-sm rounded-full",
               "bg-[var(--color-bg-page)] border border-[var(--color-border)]",
               "text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]",
               "focus:outline-none focus:border-[var(--color-border-focus)]",
