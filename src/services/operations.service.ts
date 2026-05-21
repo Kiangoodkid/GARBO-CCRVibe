@@ -16,7 +16,12 @@ type DB = SupabaseClient<Database>;
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getOperations(
   supabase: DB,
-  filters: OperationFilters = { dateRange: { from: null, to: null }, sitioId: null, status: null }
+  filters: OperationFilters = {
+    dateRange: { from: null, to: null },
+    sitioId:   null,
+    status:    null,
+    query:     null,
+  }
 ): Promise<OperationWithDetails[]> {
   let query = supabase
     .from("daily_operations")
@@ -38,14 +43,35 @@ export async function getOperations(
   // Status
   if (filters.status) query = query.eq("status", filters.status);
 
-  const { data, error } = await query.limit(200);
+  const { data, error } = await query.limit(500);
 
   if (error) {
     console.error("[getOperations]", error);
     return [];
   }
 
-  return (data ?? []) as unknown as OperationWithDetails[];
+  let operations = (data ?? []) as unknown as OperationWithDetails[];
+  const searchTerm = filters.query?.trim().toLowerCase();
+
+  if (searchTerm) {
+    operations = operations.filter((op) => {
+      const sitioName = op.sitio?.name?.toLowerCase() ?? "";
+      const routeName = op.schedule?.route_name?.toLowerCase() ?? "";
+      const status    = op.status?.toLowerCase() ?? "";
+      const operationDate = op.operation_date?.toLowerCase() ?? "";
+      const updatedAt = op.updated_at?.toLowerCase() ?? "";
+
+      return (
+        sitioName.includes(searchTerm)
+        || routeName.includes(searchTerm)
+        || status.includes(searchTerm)
+        || operationDate.includes(searchTerm)
+        || updatedAt.includes(searchTerm)
+      );
+    });
+  }
+
+  return operations;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -20,6 +20,7 @@ export interface ScheduleFilters {
   sitioId?:  string | null;
   isActive?: boolean | null;
   day?:      string | null;   // e.g. "Monday"
+  query?:    string | null;
 }
 
 export async function getSchedules(
@@ -53,6 +54,15 @@ export async function getSchedules(
     results = results.filter((s) =>
       s.collection_days.includes(filters.day!)
     );
+  }
+
+  if (filters.query?.trim()) {
+    const q = filters.query.trim().toLowerCase();
+    results = results.filter((s) => {
+      const routeName = s.route_name?.toLowerCase() ?? "";
+      const sitioName = s.sitio?.name?.toLowerCase() ?? "";
+      return routeName.includes(q) || sitioName.includes(q);
+    });
   }
 
   return results;
@@ -184,7 +194,7 @@ const DEFAULT_SITIOS: Pick<SitioRow, "name">[] = [
 // ─────────────────────────────────────────────────────────────────────────────
 // Sitios — list (for dropdowns)
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getSitios(supabase: DB): Promise<SitioRow[]> {
+export async function getSitios(supabase: DB, query?: string | null): Promise<SitioRow[]> {
   const { data, error } = await supabase
     .from("sitios")
     .select("*")
@@ -195,7 +205,15 @@ export async function getSitios(supabase: DB): Promise<SitioRow[]> {
     return [];
   }
 
-  const sitios = data ?? [];
+  let sitios = (data ?? []) as SitioRow[];
+  if (query?.trim()) {
+    const q = query.trim().toLowerCase();
+    sitios = sitios.filter((sitio) =>
+      sitio.name.toLowerCase().includes(q)
+      || (sitio.description ?? "").toLowerCase().includes(q)
+    );
+  }
+
   if (sitios.length > 0) {
     return sitios;
   }

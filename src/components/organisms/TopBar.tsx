@@ -6,8 +6,8 @@
  * Matches Images 3-4: page title left, search + profile right.
  */
 
-import { useState, useRef, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { useState, useRef, useEffect, FormEvent } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, User, ChevronDown, Settings } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils/cn";
@@ -32,7 +32,9 @@ interface TopBarProps {
 }
 
 export function TopBar({ className }: TopBarProps) {
-  const pathname   = usePathname();
+  const pathname        = usePathname();
+  const router          = useRouter();
+  const searchParams    = useSearchParams();
   const { user, logout } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchQuery,  setSearchQuery ] = useState("");
@@ -54,6 +56,26 @@ export function TopBar({ className }: TopBarProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Sync the topbar input with query params when the user is on /logbook
+  useEffect(() => {
+    const search = searchParams?.get("search") ?? "";
+    setSearchQuery(search);
+  }, [searchParams]);
+
+  function performSearch(query: string) {
+    const normalized = query.trim();
+    if (normalized) {
+      router.push(`/logbook?search=${encodeURIComponent(normalized)}`);
+    } else {
+      router.push("/logbook");
+    }
+  }
+
+  function handleSearchSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    performSearch(searchQuery);
+  }
+
   return (
     <header
       className={cn(
@@ -74,28 +96,36 @@ export function TopBar({ className }: TopBarProps) {
       {/* ── Right: Search + Profile ───────────────────────────────────── */}
       <div className="flex items-center gap-3">
         {/* Search bar */}
-        <div className="relative hidden md:block">
-          <Search
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            placeholder="Search routes, incidents, sitios..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className={cn(
-              "h-10 w-72 pl-10 pr-4 text-sm rounded-full",
-              "bg-[var(--color-bg-page)] border border-[var(--color-border)]",
-              "text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]",
-              "focus:outline-none focus:border-[var(--color-border-focus)]",
-              "focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-opacity-20",
-              "transition-all duration-150"
-            )}
-            aria-label="Search GARBO"
-          />
-        </div>
+        <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center gap-2">
+          <div className="relative">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              placeholder="Search sitios, status, dates..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={cn(
+                "h-10 w-72 pl-10 pr-4 text-sm rounded-full",
+                "bg-[var(--color-bg-page)] border border-[var(--color-border)]",
+                "text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]",
+                "focus:outline-none focus:border-[var(--color-border-focus)]",
+                "focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-opacity-20",
+                "transition-all duration-150"
+              )}
+              aria-label="Search GARBO"
+            />
+          </div>
+          <button
+            type="submit"
+            className="h-10 px-4 rounded-full bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-text-on-primary)] transition hover:bg-[var(--color-primary-dark)]"
+          >
+            Search
+          </button>
+        </form>
 
         {/* Profile dropdown */}
         <div className="relative" ref={profileRef}>

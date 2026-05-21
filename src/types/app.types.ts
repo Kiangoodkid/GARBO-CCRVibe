@@ -218,6 +218,7 @@ export interface OperationFilters {
   dateRange:  DateRangeFilter;
   sitioId:    string | null;
   status:     OperationStatus | null;
+  query?:     string | null;
 }
 
 export interface IncidentFilters {

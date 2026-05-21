@@ -13,16 +13,25 @@ import { RefreshCw }         from "lucide-react";
 import { Button }            from "@/components/atoms/Button";
 import { OperationsTable }   from "@/components/organisms/OperationsTable";
 import { cn }                from "@/lib/utils/cn";
-import type { OperationWithDetails } from "@/types/app.types";
+import type { OperationWithDetails, ScheduleWithSitio } from "@/types/app.types";
 import type { SitioRow }             from "@/types/database.types";
 import { todayISO, formatDateWithDay } from "@/lib/utils/date";
 
 interface LogbookClientProps {
-  operations: OperationWithDetails[];
-  sitios:     SitioRow[];
+  operations:      OperationWithDetails[];
+  sitios:          SitioRow[];
+  searchQuery:     string | null;
+  scheduleMatches?: ScheduleWithSitio[];
+  sitioMatches?:   SitioRow[];
 }
 
-export function LogbookClient({ operations, sitios }: LogbookClientProps) {
+export function LogbookClient({
+  operations,
+  sitios,
+  searchQuery,
+  scheduleMatches = [],
+  sitioMatches = [],
+}: LogbookClientProps) {
   const router              = useRouter();
   const [, startTransition] = useTransition();
   const [generating,  setGenerating ] = useState(false);
@@ -58,7 +67,9 @@ export function LogbookClient({ operations, sitios }: LogbookClientProps) {
         <div className="page-header mb-0">
           <h2 className="page-header__title">Logbook</h2>
           <p className="page-header__subtitle">
-            Historical trip records — last 30 days · {operations.length} operations
+            {searchQuery
+              ? `Search results for "${searchQuery}" · ${operations.length} operations` 
+              : `Historical trip records — last 30 days · ${operations.length} operations`}
           </p>
         </div>
 
@@ -101,6 +112,43 @@ export function LogbookClient({ operations, sitios }: LogbookClientProps) {
           Today: {formatDateWithDay(todayISO())}
         </span>
       </div>
+
+      {searchQuery && operations.length === 0 && (scheduleMatches.length > 0 || sitioMatches.length > 0) && (
+        <div className="mb-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <p className="font-semibold mb-3 text-base">
+            No historical operations found for "{searchQuery}".
+          </p>
+
+          {scheduleMatches.length > 0 && (
+            <div className="mb-4">
+              <h3 className="font-semibold text-sm mb-2">Matching routes and schedules</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {scheduleMatches.map((schedule) => (
+                  <div key={schedule.id} className="rounded-lg border p-3 bg-white text-sm">
+                    <p className="font-semibold">{schedule.route_name}</p>
+                    <p className="text-[var(--color-text-muted)]">Sitio: {schedule.sitio?.name ?? "Unknown"}</p>
+                    <p className="text-[var(--color-text-muted)]">Days: {schedule.collection_days.join(", ")}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sitioMatches.length > 0 && (
+            <div>
+              <h3 className="font-semibold text-sm mb-2">Matching sitios</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {sitioMatches.map((sitio) => (
+                  <div key={sitio.id} className="rounded-lg border p-3 bg-white text-sm">
+                    <p className="font-semibold">{sitio.name}</p>
+                    {sitio.description && <p className="text-[var(--color-text-muted)]">{sitio.description}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Full operations table */}
       <OperationsTable
